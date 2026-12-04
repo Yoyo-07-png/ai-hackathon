@@ -1,0 +1,180 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id                   String       @id
+  name                 String
+  email                String       @unique
+  emailVerified        Boolean      @default(false)
+  image                String?
+  preferredLanguage    String       @default("en")
+  feedbackLanguage     String       @default("en")
+  qualification        String?
+  specialization       String?
+  customSpecialization String?
+  institution          String?
+  studyYear            String?
+  onboardingCompleted  Boolean      @default(false)
+  onboardingStep       Int          @default(1)
+  learningGoals        String       @default("[]")
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+  sessions             Session[]
+  accounts             Account[]
+  assignments          Assignment[]
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+model Assignment {
+  id                String                @id @default(cuid())
+  userId            String
+  seriesId          String
+  title             String
+  unitName          String?
+  status            String                @default("UPLOADED")
+  revision          Int                   @default(1)
+  previousVersionId String?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+  user              User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  files             UploadedFile[]
+  criteria          AssessmentCriterion[]
+  reports           AnalysisReport[]
+  messages          ChatMessage[]
+  previousVersion   Assignment?           @relation("AssignmentRevisions", fields: [previousVersionId], references: [id], onDelete: SetNull)
+  revisions         Assignment[]          @relation("AssignmentRevisions")
+
+  @@unique([seriesId, revision])
+  @@index([userId, updatedAt])
+  @@index([seriesId])
+  @@index([previousVersionId])
+}
+
+model UploadedFile {
+  id                String     @id @default(cuid())
+  assignmentId      String
+  originalName      String
+  storagePath       String
+  mimeType          String
+  extension         String
+  sizeBytes         Int
+  role              String
+  extractionStatus  String     @default("PENDING")
+  extractedText     String?
+  extractionMessage String?
+  pageCount         Int?
+  createdAt         DateTime   @default(now())
+  assignment        Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+
+  @@index([assignmentId, role])
+}
+
+model AssessmentCriterion {
+  id           String            @id @default(cuid())
+  assignmentId String
+  identifier   String
+  description  String
+  level        String
+  sortOrder    Int
+  assignment   Assignment        @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  results      CriterionResult[]
+
+  @@unique([assignmentId, identifier])
+  @@index([assignmentId, level])
+}
+
+model AnalysisReport {
+  id            String            @id @default(cuid())
+  assignmentId  String
+  readiness     Int
+  summary       String
+  providerModel String?
+  createdAt     DateTime          @default(now())
+  assignment    Assignment        @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  results       CriterionResult[]
+
+  @@index([assignmentId, createdAt])
+}
+
+model CriterionResult {
+  id                  String              @id @default(cuid())
+  reportId            String
+  criterionId         String
+  status              String
+  evidence            String
+  explanation         String
+  missingRequirements String
+  suggestions         String
+  reference           String?
+  report              AnalysisReport      @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  criterion           AssessmentCriterion @relation(fields: [criterionId], references: [id], onDelete: Cascade)
+
+  @@unique([reportId, criterionId])
+  @@index([criterionId])
+}
+
+model ChatMessage {
+  id           String     @id @default(cuid())
+  assignmentId String
+  role         String
+  content      String
+  createdAt    DateTime   @default(now())
+  assignment   Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+
+  @@index([assignmentId, createdAt])
+}
